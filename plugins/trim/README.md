@@ -43,6 +43,7 @@ Then restart Claude Code, or run `Developer: Reload Window` in VS Code.
 
 ## Good to know
 
+- After the "Compacted" line you see the transcript and, if the dialog ran `/trim`, your message a second time. That is expected: Claude gets your message once, and everything above the line is out of the context. In VS Code a `<browser_instruction>` block may show up with it. The extension had attached that to your message for Claude in Chrome.
 - Tool output is not carried over, so Claude may read some files again. The full log stays on disk and its path is at the top of the transcript.
 - The transcript starts with a list of the files changed, commits, pushes, issues and pull requests of the session.
 - Very long conversations are cut at 160,000 characters, oldest messages first. A single message is cut at 8,000.
