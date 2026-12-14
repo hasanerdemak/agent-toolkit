@@ -11,10 +11,11 @@ Claude Code's prompt cache expires after about an hour without a message. The fi
 | | Summary call | First message | Total |
 | --- | --- | --- | --- |
 | Do nothing | none | $3.20 | **$3.20** |
+| `/compact` after the cache expired | $1.75 | $0.57 | **$2.32** |
 | Idle compaction | $0.23 | $0.57 | **$0.80** |
 | `/trim` | none | $0.54 | **$0.54** |
 
-These are estimates from one person's sessions. On a subscription the same tokens count against your usage limit instead.
+These are estimates based on one person's sessions. Idle compaction is Claude Code's own summary, written shortly before the cache expires; it needs a session above 200k tokens, an open session and a computer that is awake. On a subscription the same tokens count against your usage limit instead.
 
 ## When it runs
 
