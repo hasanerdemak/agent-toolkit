@@ -1,0 +1,15 @@
+{
+  "name": "agent-toolkit",
+  "owner": {
+    "name": "Hasan Erdem Ak",
+    "url": "https://github.com/hasanerdemak"
+  },
+  "description": "Plugins for Claude Code",
+  "plugins": [
+    {
+      "name": "trim",
+      "source": "./plugins/trim",
+      "description": "Come back to a large session cheaply after a long break"
+    }
+  ]
+}
