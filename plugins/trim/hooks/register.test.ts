@@ -102,13 +102,17 @@ test('no: the message goes as is and is not asked about again', async ($, on) =>
   expect(seen.windows).toEqual([])
 })
 
-test('closing the dialog sends nothing, says so in one line, and the next try goes through', async ($, on) => {
+test('closing the dialog sends nothing and asks once more, then the next try goes through', async ($, on) => {
   const seen = engine(on, { live: COLD })
   const first: any = await $.prompt.submit(typed('go on\n\nand do this too'))
-  expect(first.drop).toBe('Not sent. Send the same message again and it goes as is.')
+  expect(first.drop).toBe('Not sent. Send it again to see the question once more.')
+  const second: any = await $.prompt.submit(typed('go on'))
+  expect(second.drop).toBe('Not sent. Send the same message again and it goes as is.')
+  expect(seen.asked.length).toBe(2)
   expect(seen.entered.length).toBe(0)
   await $.prompt.submit(typed('go on'))
   expect(seen.entered.length).toBe(1)
+  expect(seen.asked.length).toBe(2)
 })
 
 test('falls back to the py launcher when python is only the Store alias', async ($, on) => {

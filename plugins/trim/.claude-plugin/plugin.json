@@ -1,6 +1,6 @@
 {
   "name": "trim",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "/trim swaps a session's context for a lean transcript of the same conversation, without a model call, and offers to run before your message when the prompt cache of a large session has expired",
   "author": {
     "name": "Hasan Erdem Ak",

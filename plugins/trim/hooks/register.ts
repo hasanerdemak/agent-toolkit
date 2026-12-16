@@ -11,6 +11,8 @@ const TRIM_FIRST = `Yes, run /${NAME} first`
 const SEND_AS_IS = 'No, send it as is'
 
 let warnedFor: number | undefined
+// A closed dialog and one that cannot open look alike, so the question comes back only once.
+let dismissedFor: number | undefined
 // The session that holds a summary Claude Code wrote in the background. Its next cold message goes out with that instead.
 let summaryReadyIn: string | undefined
 let pending: { prompt: PromptSubmitInput; transcript: string; window: string | undefined } | undefined
@@ -97,6 +99,11 @@ export const register: Register = (on) => {
       })
       .catch(() => undefined)
     if (answer === SEND_AS_IS) return next(e)
+    if (answer === undefined && dismissedFor !== expiresAt) {
+      dismissedFor = expiresAt
+      warnedFor = undefined
+      return { drop: 'Not sent. Send it again to see the question once more.' }
+    }
 
     let problem = ''
     if (answer === TRIM_FIRST) {

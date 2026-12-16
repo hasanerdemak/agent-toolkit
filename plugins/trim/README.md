@@ -19,7 +19,7 @@ These are estimates based on one person's sessions. Idle compaction is Claude Co
 
 ## When it runs
 
-- **By itself:** when the cache has expired and the session is above 120k tokens, a dialog opens before your message is sent. *Yes* runs `/trim` and then sends your message, images included. *No* sends it as is. Closing the dialog sends nothing.
+- **By itself:** when the cache has expired and the session is above 120k tokens, a dialog opens before your message is sent. *Yes* runs `/trim` and then sends your message, images included. *No* sends it as is. Closing the dialog sends nothing, and your next message brings the question back once more; close it again and the message after that goes as is.
 - **By hand:** type `/trim` whenever you like.
 
 If Claude Code has already written its own summary while you were away, the dialog stays closed and that summary is used.
