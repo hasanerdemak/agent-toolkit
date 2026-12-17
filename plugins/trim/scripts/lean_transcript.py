@@ -1,4 +1,6 @@
 import argparse
+import base64
+import hashlib
 import json
 import mmap
 import re
@@ -19,6 +21,8 @@ BACKGROUND_SHOWN = 5
 SKIP_TYPE = re.compile(r'\{"type":"(?!user"|assistant"|system")')
 SELF_MARK = "# Lean transcript of this session"
 SELF_COMMANDS = re.compile(r"^/(?:trim:)?trim\b|^/compact __trim__")
+MEDIA_DIR = "trim-media"
+EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "application/pdf": "pdf", "text/plain": "txt"}
 
 
 def last_string_value(mm, key):
@@ -132,12 +136,38 @@ def decision_turns(o, uses):
             yield "USER APPROVED THE PLAN", res.partition("\n\n")[2] or inp.get("plan") or res
 
 
-def queued_text(o):
+def queued_prompt(o):
     """A message typed while the assistant was working is stored as an attachment, not as a user entry."""
     a = o.get("attachment") or {}
     if a.get("type") != "queued_command" or (a.get("origin") or {}).get("kind") != "human":
-        return ""
-    return user_text({"message": {"content": a.get("prompt")}})
+        return None
+    return a.get("prompt")
+
+
+def saved_media(content, folder):
+    """Pasted images and documents exist only inside the transcript, so they go to disk where Read can open them."""
+    notes = []
+    for b in content if isinstance(content, list) else []:
+        if not isinstance(b, dict) or b.get("type") not in ("image", "document"):
+            continue
+        kind = "Image" if b["type"] == "image" else "Document"
+        src = b.get("source") or {}
+        try:
+            if src.get("type") == "base64":
+                data = base64.b64decode(src.get("data") or "")
+            elif src.get("type") == "text":
+                data = (src.get("data") or "").encode("utf-8")
+            else:
+                raise ValueError(src.get("type"))
+            # Named by content, so the copy of a message on both sides of a /trim boundary maps to one file.
+            target = folder / f"{hashlib.sha256(data).hexdigest()[:16]}.{EXTENSIONS.get(src.get('media_type'), 'bin')}"
+            if not target.exists():
+                folder.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            notes.append(f"[{kind} attached to this message, saved as `{target}`. Open it with Read if you need it.]")
+        except (ValueError, OSError):
+            notes.append(f"[{kind} attached to this message. It could not be saved; the full transcript still holds it.]")
+    return notes
 
 
 def is_self_extract(o):
@@ -393,6 +423,12 @@ def cmd_extract(args):
     fp_data["subagents"] = len(subagents)
     files = fp_data["files"]
     turns, seen, uses = [], set(), {}
+    media = path.parent / path.stem / MEDIA_DIR
+
+    def with_media(text, content):
+        if SELF_COMMANDS.match(text):
+            return ""
+        return "\n\n".join(([text] if text else []) + saved_media(content, media))
 
     def add(who, text):
         turn = (who, text[: args.max_msg] + (" …[shortened]" if len(text) > args.max_msg else ""))
@@ -404,8 +440,9 @@ def cmd_extract(args):
     for o in entries[start:]:
         t = o.get("type")
         if t == "attachment" and not o.get("isSidechain"):
-            text = queued_text(o)
-            if text and not SELF_COMMANDS.match(text):
+            prompt = queued_prompt(o)
+            text = with_media(user_text({"message": {"content": prompt}}), prompt) if prompt else ""
+            if text:
                 add("USER (typed while the assistant was working)", text)
             continue
         if t not in ("user", "assistant") or o.get("isSidechain") or is_self_extract(o):
@@ -418,8 +455,9 @@ def cmd_extract(args):
         if t == "user":
             for who, text in decision_turns(o, uses):
                 add(who, text)
-            text = user_text(o)
-            if not text or SELF_COMMANDS.match(text):
+            # A slash command sent with an image keeps the image in the meta entry that carries the skill text.
+            text = with_media(user_text(o), o.get("message", {}).get("content"))
+            if not text:
                 continue
             if text.startswith("This session is being continued from a previous conversation"):
                 turns.append(("EARLIER COMPACT SUMMARY", text))
