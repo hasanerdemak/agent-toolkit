@@ -3,8 +3,10 @@ import base64
 import hashlib
 import json
 import mmap
+import os
 import re
 import sys
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -20,7 +22,9 @@ NOTE_RESULT_MAX = 600
 BACKGROUND_SHOWN = 5
 SKIP_TYPE = re.compile(r'\{"type":"(?!user"|assistant"|system")')
 SELF_MARK = "# Lean transcript of this session"
-SELF_COMMANDS = re.compile(r"^/(?:trim:)?trim\b|^/compact __trim__")
+EARLIER_MARK = "# Lean transcript of an earlier session"
+CURRENT_SESSION = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+SELF_COMMANDS = re.compile(r"^/(?:trim:)?trim(?![\w:-])|^/compact __trim__")
 MEDIA_DIR = "trim-media"
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "application/pdf": "pdf", "text/plain": "txt"}
 
@@ -67,6 +71,38 @@ def title_of(path):
             return title or last_string_value(tail, b"summary")
         with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as mm:
             return last_string_value(mm, b"customTitle") or last_string_value(mm, b"aiTitle") or last_string_value(mm, b"summary")
+
+
+def fold(text):
+    """Case and accents are ignored; the dotless i has no decomposition of its own."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold().replace("ı", "i"))
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def cmd_search(args):
+    words = fold(args.query).split()
+    dirs = [p for p in PROJECTS.iterdir() if p.is_dir()]
+    encoded = re.sub(r"[^a-zA-Z0-9]", "-", os.getcwd()).lower()
+    here = [p for p in dirs if p.name.lower() == encoded]
+    if here and not args.all:
+        dirs = here
+    found = []
+    for path in (f for d in dirs for f in d.glob("*.jsonl")):
+        if path.stem == CURRENT_SESSION or path.stat().st_size == 0:
+            continue
+        title = title_of(path) or first_prompt(path)
+        if all(w in fold(title) for w in words):
+            found.append((path.stat().st_mtime, title, path))
+    if not found:
+        print("No matching session.")
+        return
+    found.sort(key=lambda f: f[0], reverse=True)
+    for i, (mtime, title, path) in enumerate(found[: args.limit], 1):
+        when = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M")
+        project = f" | {path.parent.name}" if dirs is not here else ""
+        print(f"{i}. {title} | {when} | {path.stem}{project}")
+    if len(found) > args.limit:
+        print(f"... and {len(found) - args.limit} more. Use more words to narrow it down.")
 
 
 def task_note(m):
@@ -477,7 +513,7 @@ def cmd_extract(args):
 
     title = title_of(path) or first_prompt(path)
     header = [
-        f"{SELF_MARK}: {title}",
+        f"{EARLIER_MARK if args.out else SELF_MARK}: {title}",
         "",
         f"- Session id: `{path.stem}`",
         f"- Full transcript (tool output included): `{path}`",
@@ -507,7 +543,14 @@ def cmd_extract(args):
         lines.append(f"_(The oldest {omitted} messages were left out because of the size limit.)_\n")
     out = "\n".join(lines + pinned + rest)
 
-    print(out)
+    if not args.out:
+        print(out)
+        return
+    target = Path(args.out).resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(out, encoding="utf-8")
+    print(f"Written to {target}")
+    print(f"About {len(out) // 4000}k tokens, {len(pinned) + len(rest)} messages, {omitted} older ones left out")
 
 
 def last_request(path):
@@ -549,14 +592,19 @@ def main():
     sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    e = sub.add_parser("extract", help="lean transcript of a session, to stdout")
+    s = sub.add_parser("search", help="sessions by title, newest first")
+    s.add_argument("query", nargs="?", default="")
+    s.add_argument("--all", action="store_true", help="search every project, not only this one")
+    s.add_argument("--limit", type=int, default=20)
+    e = sub.add_parser("extract", help="lean transcript of a session")
     e.add_argument("session")
+    e.add_argument("--out", help="write an earlier session here; without it the running session goes to stdout")
     e.add_argument("--max-chars", type=int, default=160000)
     e.add_argument("--max-msg", type=int, default=8000)
     r = sub.add_parser("last-request", help="JSON for the cold cache dialog")
     r.add_argument("session")
     args = ap.parse_args()
-    {"extract": cmd_extract, "last-request": cmd_last_request}[args.cmd](args)
+    {"search": cmd_search, "extract": cmd_extract, "last-request": cmd_last_request}[args.cmd](args)
 
 
 if __name__ == "__main__":

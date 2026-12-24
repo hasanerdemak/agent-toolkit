@@ -24,6 +24,14 @@ These are estimates based on one person's sessions. Idle compaction is Claude Co
 
 If Claude Code has already written its own summary while you were away, the dialog stays closed and that summary is used.
 
+## Continue an earlier session in a new one
+
+`/trim:continue-session <words from the title>` finds an earlier session by its title and loads the same kind of lean transcript into the session you are in. Asking for it in your own words works too, for example "continue from the session about the login bug".
+
+The search covers the current project first and every project if nothing matches. Case and accents do not matter. If several sessions match, you pick one from a list. The earlier session is not changed.
+
+Claude runs the search and reads the transcript itself, so unlike `/trim` this does use the model: at most about 40k tokens of transcript.
+
 ## Install
 
 You need Python 3 and Claude Code 2.1.287 or later (tested on 2.1.346, on Windows, in the VS Code extension).
@@ -57,4 +65,5 @@ Then restart Claude Code, or run `Developer: Reload Window` in VS Code.
 ```
 claude plugin test plugins/trim
 claude plugin validate plugins/trim
+python -m unittest discover -s plugins/trim/scripts
 ```
