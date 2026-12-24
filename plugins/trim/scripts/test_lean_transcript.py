@@ -26,7 +26,7 @@ class LeanTranscriptTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         for target, value in (("PROJECTS", self.root), ("CURRENT_SESSION", "current")):
             patch = mock.patch.object(lean_transcript, target, value)
             patch.start()
