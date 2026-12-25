@@ -8,6 +8,7 @@ Things I build for working with coding agents.
 | --- | --- |
 | [trim](plugins/trim) | Come back to a large Claude Code session cheaply after a long break |
 | [git-guard](plugins/git-guard) | Stop Claude from staging everything, skipping git hooks or committing a secret |
+| [markdown-to-pdf](plugins/markdown-to-pdf) | Turn a Markdown file into a professional PDF, with full Turkish character support |
 
 Install a plugin from inside Claude Code:
 
