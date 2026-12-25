@@ -1,0 +1,19 @@
+{
+  "name": "git-guard",
+  "version": "0.1.0",
+  "description": "Stops Claude from staging everything at once or skipping git hooks, and asks you before a commit that contains a secret",
+  "author": {
+    "name": "Hasan Erdem Ak",
+    "url": "https://github.com/hasanerdemak"
+  },
+  "homepage": "https://github.com/hasanerdemak/agent-toolkit/tree/main/plugins/git-guard",
+  "repository": "https://github.com/hasanerdemak/agent-toolkit",
+  "license": "MIT",
+  "keywords": [
+    "git",
+    "commit",
+    "secrets",
+    "hooks",
+    "safety"
+  ]
+}

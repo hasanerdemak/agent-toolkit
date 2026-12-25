@@ -10,6 +10,11 @@
       "name": "trim",
       "source": "./plugins/trim",
       "description": "Come back to a large session cheaply after a long break"
+    },
+    {
+      "name": "git-guard",
+      "source": "./plugins/git-guard",
+      "description": "Stop Claude from staging everything, skipping git hooks or committing a secret"
     }
   ]
 }
