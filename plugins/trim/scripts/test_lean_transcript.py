@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import runpy
 import sys
 import tempfile
 import unittest
@@ -112,6 +113,18 @@ class LeanTranscriptTest(unittest.TestCase):
     def last_request(self, *entries):
         self.session("a", None, *entries)
         return json.loads(self.run_script("last-request", "a"))
+
+    def test_sessions_are_read_from_the_config_folder_claude_code_uses(self):
+        def projects(**env):
+            with mock.patch.dict(os.environ, env):
+                if not env:
+                    os.environ.pop("CLAUDE_CONFIG_DIR", None)
+                return runpy.run_path(lean_transcript.__file__)["PROJECTS"]
+
+        default = Path.home() / ".claude" / "projects"
+        self.assertEqual(projects(), default)
+        self.assertEqual(projects(CLAUDE_CONFIG_DIR=""), default)
+        self.assertEqual(projects(CLAUDE_CONFIG_DIR=str(self.root)), self.root / "projects")
 
     def test_search_ignores_case_and_accents_and_needs_every_word(self):
         self.session("a", "Işık Ölçümü İyileştirme", user("x"))
