@@ -46,8 +46,8 @@ function Convert-Inline([string]$s) {
     $s = ConvertTo-Html $s
     # Code and link addresses are set aside so that a * or ~~ inside them is not read as formatting.
     $held = [System.Collections.Generic.List[string]]::new()
-    $s = [regex]::Replace($s, '`([^`]+)`', [System.Text.RegularExpressions.MatchEvaluator] {
-            param($m) $held.Add("<code>$($m.Groups[1].Value)</code>"); "$mark$($held.Count - 1)$mark" })
+    $s = [regex]::Replace($s, '(`+)([^`]+)\1', [System.Text.RegularExpressions.MatchEvaluator] {
+            param($m) $held.Add("<code>$($m.Groups[2].Value)</code>"); "$mark$($held.Count - 1)$mark" })
     # A tag cannot be split, so an address too long for one message stays literal text.
     $s = [regex]::Replace($s, "\[([^\]]+)\]\((https?://[^)\s$mark]{1,2000})\)", [System.Text.RegularExpressions.MatchEvaluator] {
             param($m) $held.Add("<a href=`"$($m.Groups[2].Value.Replace('"', '%22'))`">"); "$mark$($held.Count - 1)$mark$($m.Groups[1].Value)</a>" })
@@ -63,7 +63,7 @@ function Convert-Markdown([string[]]$lines) {
     $pre = $null
     $inQuote = $false
     foreach ($line in $lines) {
-        if ($line -match '^\s*```') {
+        if ($line -match '^\s*```[^`]*$') {
             if ($inQuote) { $out[$out.Count - 1] += '</blockquote>'; $inQuote = $false }
             if ($null -eq $pre) { $pre = [System.Collections.Generic.List[string]]::new() }
             else { $out.Add('<pre>' + (ConvertTo-Html ($pre -join "`n")) + '</pre>'); $pre = $null }
