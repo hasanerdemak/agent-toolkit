@@ -229,7 +229,7 @@ BRANCH_CMD_RE = re.compile(r"git\b[^\n]*\b(?:worktree\s+add|switch\s+-c|checkout
 WORKITEM_URL_RE = re.compile(r"dev\.azure\.com/[^\s)>\]]*?_workitems/edit/(\d+)")
 PR_URL_RE = re.compile(r"dev\.azure\.com/[^\s)>\]]*?/pullrequest/(\d+)")
 GIT_COMMIT_RE = re.compile(r"(?:^|&&|;|\|\||\()\s*git\b(?:\s+-C\s+(?:\"[^\"]+\"|'[^']+'|\S+))?\s+commit\b", re.M)
-COMMIT_MSG_RE = re.compile(r"[^\n]*?\s-\w*m\s*([\"'])(.*?)\1", re.S)
+COMMIT_MSG_RE = re.compile(r"[^\n]*?\s-\w*m\s*([\"'])(?:\$\(cat\s*<<-?\s*['\"]?\w+['\"]?[^\n]*\n)?(.*?)\1", re.S)
 COMMIT_HEREDOC_RE = re.compile(r"[^\n]*?-F\s+-\s*<<-?\s*['\"]?\w+['\"]?[^\n]*\n\s*([^\n]+)")
 GH_URL_RE = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/(pull|issues)/(\d+)")
 GH_CREATE_RE = re.compile(r"\bgh\s+(?:pr|issue)\s+create\b")
@@ -328,11 +328,7 @@ def footprint(entries):
             elif kind == "tool_use":
                 uses[b.get("id")] = (b, o.get("cwd"), o.get("isSidechain"))
                 inp = b.get("input") or {}
-                if b.get("name") in EDIT_TOOLS:
-                    fp = inp.get("file_path") or inp.get("notebook_path")
-                    if fp and fp not in files:
-                        files.append(fp)
-                elif b.get("name") == "Skill" and inp.get("skill"):
+                if b.get("name") == "Skill" and inp.get("skill"):
                     name = "/" + inp["skill"]
                     if name not in skills:
                         skills.append(name)
@@ -342,7 +338,12 @@ def footprint(entries):
                 use, cwd, side = uses.get(b.get("tool_use_id"), (None, None, None))
                 if not use:
                     continue
-                cmd = (use.get("input") or {}).get("command") or ""
+                inp = use.get("input") or {}
+                if use.get("name") in EDIT_TOOLS and not b.get("is_error"):
+                    fp = inp.get("file_path") or inp.get("notebook_path")
+                    if fp and fp not in files:
+                        files.append(fp)
+                cmd = inp.get("command") or ""
                 if not cmd:
                     continue
                 res = result_text(b)
@@ -354,7 +355,7 @@ def footprint(entries):
                         commits.append((day, repo_hint(cmd, cwd), branch, sha, msg[:120] + (" [subagent]" if side else "")))
                 if "push" in cmd and not failed:
                     remote = PUSH_TO_RE.search(res)
-                    for _, src, dst in PUSH_REF_RE.findall(res):
+                    for _, src, dst in PUSH_REF_RE.findall(res, remote.end() if remote else 0):
                         pushes.append((day, remote.group(1) if remote else repo_hint(cmd, cwd), src, dst))
                 if BRANCH_CMD_RE.search(cmd) and not failed:
                     branches.append((day, matching_line(cmd, BRANCH_CMD_RE)))
@@ -462,12 +463,11 @@ def cmd_extract(args):
     media = path.parent / path.stem / MEDIA_DIR
 
     def with_media(text, content):
-        if SELF_COMMANDS.match(text):
-            return ""
-        return "\n\n".join(([text] if text else []) + saved_media(content, media))
+        return ("", []) if SELF_COMMANDS.match(text) else (text, saved_media(content, media))
 
-    def add(who, text):
-        turn = (who, text[: args.max_msg] + (" …[shortened]" if len(text) > args.max_msg else ""))
+    def add(who, text, notes=()):
+        shown = text[: args.max_msg] + (" …[shortened]" if len(text) > args.max_msg else "")
+        turn = (who, "\n\n".join(([shown] if shown else []) + [*notes]))
         # A message sent through the /trim dialog is stored on both sides of the compact boundary.
         if turns[-1:] != [turn]:
             turns.append(turn)
@@ -477,9 +477,9 @@ def cmd_extract(args):
         t = o.get("type")
         if t == "attachment" and not o.get("isSidechain"):
             prompt = queued_prompt(o)
-            text = with_media(user_text({"message": {"content": prompt}}), prompt) if prompt else ""
-            if text:
-                add("USER (typed while the assistant was working)", text)
+            text, notes = with_media(user_text({"message": {"content": prompt}}), prompt)
+            if text or notes:
+                add("USER (typed while the assistant was working)", text, notes)
             continue
         if t not in ("user", "assistant") or o.get("isSidechain") or is_self_extract(o):
             continue
@@ -492,14 +492,14 @@ def cmd_extract(args):
             for who, text in decision_turns(o, uses):
                 add(who, text)
             # A slash command sent with an image keeps the image in the meta entry that carries the skill text.
-            text = with_media(user_text(o), o.get("message", {}).get("content"))
-            if not text:
+            text, notes = with_media(user_text(o), o.get("message", {}).get("content"))
+            if not text and not notes:
                 continue
             if text.startswith("This session is being continued from a previous conversation"):
                 turns.append(("EARLIER COMPACT SUMMARY", text))
             else:
                 who = "NOTIFICATION" if text.startswith("[Background notification") else "USER"
-                add(who, text)
+                add(who, text, notes)
             continue
         for block in o.get("message", {}).get("content") or []:
             if block.get("type") == "tool_use":
@@ -530,18 +530,16 @@ def cmd_extract(args):
     header += render_footprint(fp_data)
 
     body = [f"## {who}\n\n{text}\n" for who, text in turns]
-    omitted = 0
-    budget = args.max_chars - sum(len(h) + 1 for h in header)
+    omitted, left_out = 0, []
     pinned = [b for b in body if b.startswith("## EARLIER COMPACT SUMMARY")]
     rest = [b for b in body if not b.startswith("## EARLIER COMPACT SUMMARY")]
-    budget -= sum(len(b) for b in pinned)
-    while rest and sum(len(b) for b in rest) > budget:
-        rest.pop(0)
-        omitted += 1
     lines = header + ["## Conversation", ""]
-    if omitted:
-        lines.append(f"_(The oldest {omitted} messages were left out because of the size limit.)_\n")
-    out = "\n".join(lines + pinned + rest)
+    size = len("\n".join(lines + pinned + rest))
+    while rest and size + sum(len(n) + 1 for n in left_out) > args.max_chars:
+        size -= len(rest.pop(0)) + 1
+        omitted += 1
+        left_out = [f"_(The oldest {omitted} messages were left out because of the size limit.)_\n"]
+    out = "\n".join(lines + left_out + pinned + rest)
 
     if not args.out:
         print(out)
