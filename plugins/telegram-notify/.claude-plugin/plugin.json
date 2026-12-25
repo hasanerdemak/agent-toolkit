@@ -1,0 +1,33 @@
+{
+  "name": "telegram-notify",
+  "version": "0.1.0",
+  "description": "Sends you a message on Telegram through your own bot when you ask Claude for it. An optional hook, off by default, tells you when a long task has finished",
+  "author": {
+    "name": "Hasan Erdem Ak",
+    "url": "https://github.com/hasanerdemak"
+  },
+  "homepage": "https://github.com/hasanerdemak/agent-toolkit/tree/main/plugins/telegram-notify",
+  "repository": "https://github.com/hasanerdemak/agent-toolkit",
+  "license": "MIT",
+  "keywords": [
+    "telegram",
+    "notification",
+    "bot",
+    "hook"
+  ],
+  "userConfig": {
+    "notifyWhenDone": {
+      "type": "boolean",
+      "title": "Notify when a long task finishes",
+      "description": "Send a Telegram message when Claude finishes a long turn. It holds the repository name and that the task finished, nothing else.",
+      "default": false
+    },
+    "minMinutes": {
+      "type": "number",
+      "title": "Minimum duration in minutes",
+      "description": "Only turns that ran at least this long are reported. 0 reports every turn.",
+      "default": 10,
+      "min": 0
+    }
+  }
+}
