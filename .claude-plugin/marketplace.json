@@ -25,6 +25,11 @@
       "name": "cache-clock",
       "source": "./plugins/cache-clock",
       "description": "See how long the prompt cache of a large session still lives, before it is gone"
+    },
+    {
+      "name": "telegram-notify",
+      "source": "./plugins/telegram-notify",
+      "description": "Get a Telegram message through your own bot, when you ask or when a long task has finished"
     }
   ]
 }
