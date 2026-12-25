@@ -15,6 +15,11 @@
       "name": "git-guard",
       "source": "./plugins/git-guard",
       "description": "Stop Claude from staging everything, skipping git hooks or committing a secret"
+    },
+    {
+      "name": "markdown-to-pdf",
+      "source": "./plugins/markdown-to-pdf",
+      "description": "Turn a Markdown file into a professional PDF, with full Turkish character support"
     }
   ]
 }
