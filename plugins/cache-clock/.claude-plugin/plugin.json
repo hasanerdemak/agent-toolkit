@@ -1,0 +1,19 @@
+{
+  "name": "cache-clock",
+  "version": "0.1.0",
+  "description": "Shows how long the prompt cache of a large session still lives, and about how many tokens the next message processes from scratch once it is gone. Makes no model call",
+  "author": {
+    "name": "Hasan Erdem Ak",
+    "url": "https://github.com/hasanerdemak"
+  },
+  "homepage": "https://github.com/hasanerdemak/agent-toolkit/tree/main/plugins/cache-clock",
+  "repository": "https://github.com/hasanerdemak/agent-toolkit",
+  "license": "MIT",
+  "keywords": [
+    "prompt-cache",
+    "context",
+    "cost",
+    "status",
+    "session"
+  ]
+}
