@@ -31,7 +31,9 @@ jobs:
       - run: claude plugin validate --strict plugins/trim
       - run: claude plugin validate --strict plugins/git-guard
       - run: claude plugin validate --strict plugins/markdown-to-pdf
+      - run: claude plugin validate --strict plugins/cache-clock
       - run: claude plugin test plugins/trim
       - run: claude plugin test plugins/git-guard
+      - run: claude plugin test plugins/cache-clock
       - run: python -m unittest discover -s plugins/trim/scripts
       - run: python -m unittest discover -s plugins/markdown-to-pdf/scripts
