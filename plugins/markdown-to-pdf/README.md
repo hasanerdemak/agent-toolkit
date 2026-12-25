@@ -91,8 +91,8 @@ Then restart Claude Code, or run `Developer: Reload Window` in VS Code.
 
 ## What was tested
 
-- **Windows 11**, pandoc 3.10 and MiKTeX 25.12: real PDFs with the default fonts, and with TeX Gyre and Latin Modern in their place. Every page was looked at.
-- **Ubuntu 24.04** in a container, pandoc 3.1.3 and TeX Live 2023: a real PDF with Latin Modern and DejaVu Sans Mono.
+- **Windows 11**, pandoc 3.10 and MiKTeX 25.12: real PDFs with the default fonts, and with TeX Gyre and Latin Modern in their place. Every page was looked at, and the text read back from the PDF has the right letters, so searching and copying work.
+- **Ubuntu 24.04** in a container, pandoc 3.1.3 and TeX Live 2023: a real PDF with Latin Modern and DejaVu Sans Mono, before the last change to the template, which concerns searching and copying.
 - **macOS: not tested.** Neither is Menlo as the code font, nor TeX Gyre on Linux.
 - CI has no TeX and no pandoc. It runs the script against stand-ins for both, so it checks the script and not the PDF.
 
