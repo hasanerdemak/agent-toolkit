@@ -20,6 +20,11 @@
       "name": "markdown-to-pdf",
       "source": "./plugins/markdown-to-pdf",
       "description": "Turn a Markdown file into a professional PDF, with full Turkish character support"
+    },
+    {
+      "name": "cache-clock",
+      "source": "./plugins/cache-clock",
+      "description": "See how long the prompt cache of a large session still lives, before it is gone"
     }
   ]
 }
