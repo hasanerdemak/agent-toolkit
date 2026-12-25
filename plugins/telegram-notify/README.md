@@ -79,7 +79,8 @@ This is off until you switch it on. Open `/config` and set the two telegram-noti
 
 - On Windows and on Ubuntu 24.04: formatting, splitting and error messages, with `-DryRun`.
 - On Windows: the hook in `claude -p`, the lookup of the chat id and the upload of files, all against a stand-in server on the same machine.
-- **Not tested:** a real message through Telegram, macOS, and how the failure notice looks in a terminal or in VS Code.
+- On Windows: a real text message through Telegram, sent with the script.
+- **Not tested:** a real message from the hook, real uploads of videos and files, macOS, and how the failure notice looks in a terminal or in VS Code.
 
 ## Development
 
