@@ -114,6 +114,10 @@ class SendTest(unittest.TestCase):
         body, = self.dry_run("> one\n```\ncode\n```")
         self.assertEqual(body, "<blockquote>one</blockquote>\n<pre>code</pre>")
 
+    def test_a_fence_opened_and_closed_on_one_line_is_code(self):
+        body, = self.dry_run("```npm test```\nafter")
+        self.assertEqual(body, "<code>npm test</code>\nafter")
+
     def test_formatting_marks_inside_code_and_addresses_stay(self):
         body, = self.dry_run('`**a**` [x](https://example.com/*a*/~~b~~/"c)')
         self.assertEqual(body, '<code>**a**</code> <a href="https://example.com/*a*/~~b~~/%22c">x</a>')
