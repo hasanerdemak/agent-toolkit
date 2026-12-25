@@ -1,6 +1,6 @@
 {
   "name": "trim",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "/trim swaps a session's context for a lean transcript of the same conversation, without a model call, and offers to run before your message when the prompt cache of a large session has expired. /trim:continue-session loads an earlier session into a new one the same way",
   "author": {
     "name": "Hasan Erdem Ak",

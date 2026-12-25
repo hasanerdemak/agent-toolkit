@@ -10,7 +10,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
-PROJECTS = Path.home() / ".claude" / "projects"
+PROJECTS = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 DROP_TAGS = re.compile(
     r"<(system-reminder|browser_instruction|ide_opened_file|local-command-stdout|local-command-stderr|local-command-caveat)>.*?</\1>",
