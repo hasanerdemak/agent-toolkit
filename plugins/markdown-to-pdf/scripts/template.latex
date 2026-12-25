@@ -40,6 +40,11 @@ $endif$
 % candidate. The last one is Latin Modern, which fontspec itself loads, so it is always there.
 % Every candidate covers Turkish (Latin Extended-A). TeX fonts are looked up by file name, because
 % xelatex finds them by family name only where fontconfig has been told about the TeX tree.
+% Without this, a hyphen in code copies as another character, because the Windows fonts share one glyph for several hyphens.
+\XeTeXgenerateactualtext=1
+% With these features on, Cambria looks right but its letters are not found by a search and copy as other text:
+% dotted letters come apart, the dot of a capital I and the letters of "fi" are lost.
+\defaultfontfeatures[Cambria]{RawFeature={-ccmp;-liga;-clig}}
 \newcommand{\requirefont}[1]{\IfFontExistsTF{#1}{}{\errmessage{Font not found: #1}}}
 
 $if(mainfont)$
