@@ -1,0 +1,19 @@
+{
+  "name": "markdown-to-pdf",
+  "version": "0.1.0",
+  "description": "Turns a Markdown file into a professional PDF with a cover page, table of contents and running header, using pandoc and xelatex, with full Turkish character support",
+  "author": {
+    "name": "Hasan Erdem Ak",
+    "url": "https://github.com/hasanerdemak"
+  },
+  "homepage": "https://github.com/hasanerdemak/agent-toolkit/tree/main/plugins/markdown-to-pdf",
+  "repository": "https://github.com/hasanerdemak/agent-toolkit",
+  "license": "MIT",
+  "keywords": [
+    "markdown",
+    "pdf",
+    "pandoc",
+    "latex",
+    "turkish"
+  ]
+}
