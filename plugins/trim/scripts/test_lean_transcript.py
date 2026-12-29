@@ -509,6 +509,94 @@ class LeanTranscriptTest(unittest.TestCase):
         expected = self.last_request(request())
         self.assertEqual(self.last_request(request(), user("x" * (4 * 1048576 + 1))), expected)
 
+    def trimmed(self, *entries):
+        self.session("current", "Login", *entries)
+        return self.run_script("extract", "current")
+
+    def guidance(self, text):
+        return text.partition("## Skills and rule files")[2].partition("## Conversation")[0]
+
+    def test_skills_loaded_earlier_are_named_without_their_text(self):
+        text = self.trimmed(
+            user("Plan it"), *loaded_skill("plan", "Plan rules"), BOUNDARY, user(SUMMARY),
+            *loaded_skill("ship", "Ship rules"), user("Go on"),
+        )
+        self.assertNotIn("Plan rules", text)
+        self.assertNotIn("Ship rules", text)
+        self.assertIn("## Skills and rule files loaded before /trim: not in this context", text)
+        section = self.guidance(text)
+        self.assertIn("their rules still apply", section)
+        self.assertIn("applies again from here", section)
+        self.assertLess(section.index("- Skill `/ship` (loaded"), section.index("- Skill `/plan` (loaded"))
+        self.assertLess(text.index("## Skills and rule files"), text.index("## Conversation"))
+        self.assertIn("- Commands and skills run (before /trim; their texts are not in this context, see below): /plan, /ship", text)
+
+    def test_a_skill_run_as_a_slash_command_is_named_and_a_plain_command_is_not(self):
+        typed = {**user("/review 42"), "uuid": "u1"}
+        body = {**user("Review rules"), "isMeta": True, "parentUuid": "u1"}
+        named = {**user("Named rules"), "isMeta": True, "invokedSkill": {"name": "named", "path": "projectSettings:named"}}
+        plain = {**user("/model"), "uuid": "u2"}
+        section = self.guidance(self.trimmed(typed, body, named, plain))
+        self.assertIn("- Skill `/review` (loaded", section)
+        self.assertIn("- Skill `/named` (loaded", section)
+        self.assertNotIn("/model", section)
+        self.assertNotIn("Review rules", section)
+
+    def test_a_skill_loaded_again_is_named_once_at_its_last_load(self):
+        section = self.guidance(self.trimmed(
+            *loaded_skill("plan", "Plan v1", "p1"), *loaded_skill("ship", "Ship rules", "s1"), *loaded_skill("plan", "Plan v2", "p2"),
+        ))
+        self.assertEqual(section.count("/plan"), 1)
+        self.assertLess(section.index("/plan"), section.index("/ship"))
+
+    def test_rule_files_read_or_loaded_are_named(self):
+        section = self.guidance(self.trimmed(
+            tool("Read", "r1", file_path="/work/app/.claude/reference/policies/db.md"), result("r1", "rules"),
+            *ran("cd /work/app && sed -n 1,80p .claude/rules/git.md && cat docs/notes.md"),
+            *ran("cat '/work/app/sub/CLAUDE.md' | head -5"),
+            *ran("grep -n x .claude/rules/searched.md"),
+            *ran("cat .claude/rules/missing.md", "Exit code 1", failed=True),
+            tool("Read", "r2", file_path="/home/me/.claude/projects/p/memory/note.md"), result("r2", "note"),
+            {"parentUuid": None, "type": "attachment", "attachment": {"type": "nested_memory", "path": "/work/app/api/CLAUDE.md"}},
+        ))
+        self.assertIn("- `/work/app/.claude/reference/policies/db.md` (read,", section)
+        self.assertIn("- `/work/app/.claude/rules/git.md` (read,", section)
+        self.assertIn("- `/work/app/sub/CLAUDE.md` (read,", section)
+        self.assertIn("- `/work/app/api/CLAUDE.md` (loaded by Claude Code", section)
+        for absent in ("notes.md", "searched.md", "missing.md", "memory/note.md", "rules\n"):
+            self.assertNotIn(absent, section)
+
+    def test_a_long_list_of_rule_files_keeps_the_newest(self):
+        reads = [step for i in range(35) for step in (tool("Read", f"r{i}", file_path=f"/work/app/.claude/r{i:02}.md"), result(f"r{i}", "x"))]
+        section = self.guidance(self.trimmed(*reads))
+        self.assertIn("/work/app/.claude/r34.md", section)
+        self.assertIn("/work/app/.claude/r05.md", section)
+        self.assertNotIn("/work/app/.claude/r04.md", section)
+        self.assertIn("- … and 5 older files", section)
+
+    def test_nothing_loaded_adds_no_section(self):
+        text = self.trimmed(user("/review 42"), user("Fix it"))
+        self.assertNotIn("## Skills and rule files", text)
+        self.assertIn("- Commands and skills run (before /trim", text)
+
+    def test_an_earlier_session_names_its_skills_as_that_sessions(self):
+        text = self.extract(*loaded_skill("plan", "Plan rules"), user("Fix it"))
+        self.assertNotIn("Plan rules", text)
+        self.assertIn("## Skills and rule files that session loaded", text)
+        self.assertIn("- Skill `/plan` (loaded", text)
+        self.assertIn("- Commands and skills run: /plan", text)
+
+    def test_skills_and_reads_of_subagents_are_left_out(self):
+        aside = [{**e, "isSidechain": True} for e in loaded_skill("plan", "Plan rules")]
+        aside += [{**e, "isSidechain": True} for e in (tool("Read", "r", file_path="/work/app/.claude/x.md"), result("r", "x"))]
+        self.assertNotIn("## Skills and rule files", self.trimmed(*aside, user("Fix it")))
+
+
+def loaded_skill(name, text, use_id=None):
+    use_id = use_id or f"skill-{name}"
+    body = {**user(text), "isMeta": True, "sourceToolUseID": use_id}
+    return [tool("Skill", use_id, skill=name), result(use_id, f"Launching skill: {name}"), body]
+
 
 if __name__ == "__main__":
     unittest.main()

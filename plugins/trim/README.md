@@ -55,6 +55,7 @@ Then restart Claude Code, or run `Developer: Reload Window` in VS Code.
 - Tool output is not carried over, so Claude may read some files again. The full log stays on disk and its path is at the top of the transcript.
 - Images and documents you pasted into earlier messages are saved next to the session log, in a `trim-media` folder. The transcript names the file where each was attached, and Claude opens one with Read only when it needs it.
 - The transcript starts with a list of the files changed, commits, pushes, issues and pull requests of the session.
+- Skill texts and rule files do not come back, so nothing returns that the work no longer needs. After that list the transcript names the skills the session loaded and the rule files it read or Claude Code loaded for it (`SKILL.md`, `CLAUDE.md`, `AGENTS.md` and Markdown under a `.claude` folder), newest first. It tells Claude that their texts are gone, their rules still apply, and each is to be loaded again before a step it covers. `/trim:continue-session` names them as those of the earlier session.
 - Very long conversations are cut at 160,000 characters, oldest messages first. A single message is cut at 8,000.
 - If you would rather not have Claude Code summarize idle sessions, add `"idleCompaction": false` to `~/.claude/settings.json`. The plugin works either way.
 - To run before a message, the plugin lowers Claude Code's auto-compact window for that one message. This is not an official route and an update may break it. If that happens your message still goes out and the session just stays large.

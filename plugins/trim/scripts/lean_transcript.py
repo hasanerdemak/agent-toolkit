@@ -27,6 +27,10 @@ CURRENT_SESSION = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 SELF_COMMANDS = re.compile(r"^/(?:trim:)?trim(?![\w:-])|^/compact __trim__")
 MEDIA_DIR = "trim-media"
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "application/pdf": "pdf", "text/plain": "txt"}
+DOCS_SHOWN = 30
+INSTRUCTION_NAMES = {"skill.md", "claude.md", "agents.md"}
+READ_CMD = re.compile(r"^\s*(?:cat|head|tail|less|more|type|get-content|gc|sed\s+-n)\s", re.I)
+MD_PATH = re.compile(r"\"([^\"]+\.md)\"|'([^']+\.md)'|([^\s\"'|;&<>()]+\.md)\b", re.I)
 
 
 def last_string_value(mm, key):
@@ -399,12 +403,13 @@ def tagged_rows(table):
     return [f"- {key}" + (f" ({'; '.join(tags)})" if tags else "") for key, tags in table.items()]
 
 
-def render_footprint(fp):
+def render_footprint(fp, earlier=True):
     out = ["## Session footprint", ""]
     out.append(f"- Days: {', '.join(fp['days']) or '-'}")
     if fp.get("subagents"):
         out.append(f"- Subagent transcripts scanned: {fp['subagents']} (their commits are marked `[subagent]`)")
-    out.append(f"- Commands and skills run: {', '.join(fp['skills']) or '-'}")
+    gone = "" if earlier or not fp["skills"] else " (before /trim; their texts are not in this context, see below)"
+    out.append(f"- Commands and skills run{gone}: {', '.join(fp['skills']) or '-'}")
     out.append("")
     sections = [
         ("Commits (hash `?`: made with `git commit -q`, which prints none)", commit_rows(fp["commits"])),
@@ -425,6 +430,117 @@ def render_footprint(fp):
     if empty:
         out += [f"Nothing recorded for: {', '.join(empty)}.", ""]
     return out
+
+
+def local_time(ts):
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M")
+    except (ValueError, AttributeError):
+        return "?"
+
+
+def meta_text(o):
+    content = o.get("message", {}).get("content")
+    if isinstance(content, str):
+        return content
+    return "\n".join(b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
+
+
+def is_instruction(path):
+    """Rule and skill files: SKILL.md, CLAUDE.md, AGENTS.md anywhere, and Markdown under a .claude folder except session logs."""
+    p = "/" + path.replace("\\", "/").casefold()
+    return p.endswith(".md") and (p.rpartition("/")[2] in INSTRUCTION_NAMES or ("/.claude/" in p and "/.claude/projects/" not in p))
+
+
+def absolute(path, base):
+    path = path.replace("\\", "/")
+    if re.match(r"[a-zA-Z]:/|/|~", path) or not base:
+        return path
+    return base.replace("\\", "/").rstrip("/") + "/" + path.removeprefix("./")
+
+
+def read_paths(use, cwd):
+    inp = use.get("input") or {}
+    if use.get("name") == "Read":
+        return [inp.get("file_path") or ""]
+    cmd = inp.get("command") or ""
+    found = []
+    for segment in re.split(r"&&|\|\||[;|\n]", cmd):
+        if READ_CMD.match(segment):
+            found += [absolute(next(g for g in m.groups() if g), repo_hint(cmd, cwd)) for m in MD_PATH.finditer(segment)]
+    return found
+
+
+def loaded_guidance(entries):
+    """Skills and rule files the main thread had in its context, keyed by the last time each came in."""
+    skill_uses, commands, uses = {}, {}, {}
+    skills, docs = {}, {}
+
+    def note_doc(path, pos, ts, how):
+        if path and is_instruction(path):
+            docs[norm_repo(path).casefold()] = (pos, f"`{norm_repo(path)}` ({how}, {local_time(ts)})")
+
+    for pos, o in enumerate(entries):
+        if o.get("isSidechain"):
+            continue
+        t, ts = o.get("type"), o.get("timestamp")
+        attachment = o.get("attachment") or {}
+        if t == "attachment" and attachment.get("type") == "nested_memory":
+            note_doc(attachment.get("path"), pos, ts, "loaded by Claude Code for a file the session touched")
+        content = o.get("message", {}).get("content")
+        if t == "assistant":
+            for b in content if isinstance(content, list) else []:
+                if b.get("type") == "tool_use":
+                    uses[b.get("id")] = (b, o.get("cwd"))
+                    if b.get("name") == "Skill" and (b.get("input") or {}).get("skill"):
+                        skill_uses[b["id"]] = b["input"]["skill"]
+            continue
+        if t != "user":
+            continue
+        if o.get("isMeta"):
+            # Only a skill or command that put its text in the context counts, not every slash command.
+            name = skill_uses.get(o.get("sourceToolUseID")) or (o.get("invokedSkill") or {}).get("name") or commands.get(o.get("parentUuid"))
+            if name and meta_text(o).strip():
+                skills[name] = (pos, f"Skill `/{name}` (loaded {local_time(ts)})")
+            continue
+        if is_self_extract(o):
+            continue
+        typed = user_text(o)
+        if typed.startswith("/") and not SELF_COMMANDS.match(typed) and o.get("uuid"):
+            commands[o["uuid"]] = typed.split()[0][1:]
+        for b in content if isinstance(content, list) else []:
+            if b.get("type") != "tool_result" or b.get("is_error") or result_text(b).startswith("Exit code"):
+                continue
+            use, cwd = uses.get(b.get("tool_use_id"), (None, None))
+            for path in read_paths(use, cwd) if use else []:
+                note_doc(path, pos, ts, "read")
+    newest_first = lambda table: [row for _, row in sorted(table.values(), reverse=True)]
+    return newest_first(skills), newest_first(docs)
+
+
+def render_guidance(skills, docs, earlier):
+    """Names what the session loaded; the texts stay out, so nothing is loaded that the work no longer needs."""
+    rows = [f"- {row}" for row in skills + docs[:DOCS_SHOWN]]
+    if len(docs) > DOCS_SHOWN:
+        rows.append(f"- … and {len(docs) - DOCS_SHOWN} older files")
+    if not rows:
+        return []
+    if earlier:
+        title = "Skills and rule files that session loaded"
+        lead = (
+            "Their texts are not in this context. If you take up that session's work, load the ones it needs again "
+            "before the related step: the Skill tool for a skill, Read for a file."
+        )
+    else:
+        title = "Skills and rule files loaded before /trim: not in this context"
+        lead = (
+            "This session loaded these before /trim, and the conversation below may speak of them as loaded or followed. "
+            "Their texts are not in this context any more, but their rules still apply. A rule that says to load "
+            "something before the first step of a kind applies again from here. Before any step one of them covers, "
+            "a read-only check included, load it again: the Skill tool for a skill, Read for a file. Load only what the "
+            "work in front of you needs. Newest first."
+        )
+    return [f"## {title}", "", lead, "", *rows, ""]
 
 
 def load_entries(path):
@@ -527,7 +643,9 @@ def cmd_extract(args):
         "The footprint below was extracted automatically and may be incomplete.",
         "",
     ]
-    header += render_footprint(fp_data)
+    header += render_footprint(fp_data, bool(args.out))
+    # Scanned from the start: a skill loaded before the last compaction is out of the context as well.
+    header += render_guidance(*loaded_guidance(entries), bool(args.out))
 
     body = [f"## {who}\n\n{text}\n" for who, text in turns]
     omitted, left_out = 0, []
